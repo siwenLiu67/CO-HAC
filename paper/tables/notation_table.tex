@@ -1,0 +1,35 @@
+\begin{table}[t]
+\centering
+\small
+\caption{Core notation for DFJSP-TFR and CO-HAC.}
+\label{tab:notation}
+\begin{tabularx}{\textwidth}{@{}>{\raggedright\arraybackslash}p{0.27\textwidth}X@{}}
+\toprule
+Symbol & Meaning \\
+\midrule
+\(\mathcal{J}_t\) & Orders that have arrived but have not yet been delivered at calendar time \(t\). \\
+\(\mathcal{J}\) & Set of all orders realized in an episode. \\
+\(\mathcal{M}\) & Set of production machines. \\
+\(\mathcal{S}\) & Set of time-definite freight slots. \\
+\(a_j,d_j,v_j,w_j\) & Release time, delivery due date, freight volume, and unit tardiness cost of order \(j\). \\
+\(O_{j,r}\) & The \(r\)th operation of order \(j\). \\
+\(\mathcal{M}_{j,r}\) & Machines eligible to process operation \(O_{j,r}\). \\
+\(\widetilde p_{jrm}\) & Random processing time of operation \(O_{j,r}\) on machine \(m\). \\
+\(b_s,\ell_s,e_s,Q_s\) & Reservation deadline, cargo-ready deadline, scheduled departure time, and capacity of freight slot \(s\). \\
+\(\widetilde\tau_s\) & Random transit time of freight slot \(s\). \\
+\(c_s^{\mathrm{res}},c_s^{\mathrm{exec}}\) & Reservation and execution costs of slot \(s\). \\
+\(c_s^{\mathrm{can}},c_{ss'}^{\mathrm{chg}}\) & Cancellation cost of slot \(s\) and change cost from slot \(s\) to slot \(s'\). \\
+\(q,\theta_q\) & High-level decision index and its corresponding calendar time. \\
+\(y_{js}^{q}\) & Post-decision indicator that order \(j\) holds an effective reservation for slot \(s\) after high-level decision \(q\). \\
+\(C_j,D_j,T_j\) & Production completion time, delivery time, and delivery tardiness of order \(j\). \\
+\(\underline C_j(t)\) & Deterministic lower bound on the completion time of order \(j\) computed from the current physical state. \\
+\(\mathcal{H}_j(t)\) & Hard feasible freight-option set of order \(j\) at time \(t\). \\
+\(\mathcal{I}_t\) & Information available to an online policy at time \(t\). \\
+\(\Psi^\pi\) & Total realized cost under policy \(\pi\). \\
+\(\Phi(s_t)\) & Analytical potential function used for option-preserving reward shaping. \\
+\(S_q^H,S_t^L\) & High-level Manager state at decision \(q\) and low-level Dispatcher state at event time \(t\). \\
+\(A_q^H,a_t^L\) & High-level reservation sequence and low-level compound dispatching action. \\
+\(\Delta_q\) & Duration of the \(q\)th high-level SMDP transition measured in low-level event intervals or a consistent elapsed-time unit. \\
+\bottomrule
+\end{tabularx}
+\end{table}

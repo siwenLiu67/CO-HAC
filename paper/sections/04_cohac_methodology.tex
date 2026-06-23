@@ -1,0 +1,197 @@
+\section[Commitment-Aware Option-Preserving Hierarchical Actor--Critic]{Commitment-Aware Option-Preserving Hierarchical\\ Actor--Critic}
+\label{sec:methodology}
+
+This section outlines CO-HAC, a Commitment-Aware Option-Preserving Hierarchical Actor--Critic for the DFJSP-TFR stochastic control problem defined in \cref{sec:problem_description}. The method separates persistent freight commitments from event-level production dispatching while preserving their coupling through shared state representations, action masks, and commitment-aware rewards.
+
+\subsection{Framework Overview}
+
+CO-HAC uses a high-level Commitment Manager and a low-level Production Dispatcher. The Manager makes low-frequency reservation decisions whose effects persist across multiple production events. The Dispatcher makes high-frequency compound dispatching decisions of the form \(a_t^L=(O_{j,r},m)\). This hierarchy follows the operational time scales of the problem: freight reservations are durable commitments governed by reservation deadlines and capacity, whereas production dispatching reacts to machine and operation events.
+
+The high-level process is modeled as a semi-Markov decision process (SMDP). If the \(q\)th high-level decision remains in effect for \(\Delta_q\) low-level event intervals before the next high-level state is evaluated, the high-level return is
+\begin{equation}
+R_q^H
+=
+\sum_{\tau=0}^{\Delta_q-1}
+\gamma^\tau r_{q,\tau},
+\label{eq:high_level_return}
+\end{equation}
+and the corresponding value target contains the duration-dependent continuation term
+\begin{equation}
+R_q^H+\gamma^{\Delta_q}V_H(S_{q+1}^H).
+\label{eq:smdp_target}
+\end{equation}
+In a continuous-time implementation, the same principle is applied with a discount factor consistent with the elapsed calendar duration.
+
+\subsection{Event-Driven Hierarchical Decision Process}
+
+The environment advances from one event to the next rather than through fixed time ticks. Events include order arrivals, operation completions, machine releases, disruption changes, reservation deadlines approaching, cargo-ready deadlines being reached, capacity release, missed commitments, and revision requirements. At each event, the system updates the order, operation, machine, reservation, and freight-slot states before deciding whether a high-level or low-level action is needed.
+
+The Manager is triggered by events that materially affect freight commitments: new-order arrival, reservation deadline approaching, substantial commitment-risk change, freight-capacity release, and missed commitment or revision requirement. The Dispatcher is triggered when at least one ready operation can be assigned to at least one currently available eligible machine. The two policies therefore share information but need not act at every event.
+
+\subsection{Compact Heterogeneous Graph Representation}
+
+At time \(t\), the system is represented as a compact heterogeneous graph
+\begin{equation}
+\mathcal{V}_t
+=
+\mathcal{V}_t^{J}
+\cup
+\mathcal{V}_t^{O}
+\cup
+\mathcal{V}_t^{M}
+\cup
+\mathcal{V}_t^{S},
+\label{eq:heterogeneous_nodes}
+\end{equation}
+where \(\mathcal{V}_t^{J}\), \(\mathcal{V}_t^{O}\), \(\mathcal{V}_t^{M}\), and \(\mathcal{V}_t^{S}\) are order, operation, machine, and freight-slot nodes. The representation is intentionally compact to avoid encoding a large number of weakly interpretable features in the initial design.
+
+Order-node features include normalized due-time slack, remaining-operation ratio, remaining processing workload, shipment volume, tardiness cost, reservation indicator, and optionally the minimum attainable fulfillment cost. Operation-node features include relative operation position, minimum processing time, remaining critical-path length, readiness indicator, processing indicator, and machine flexibility ratio. Machine-node features include time until available, estimated workload, idle indicator, and, when disruptions are modeled, a disruption indicator. Freight-slot features include time to reservation deadline, time to cargo-ready deadline, time to scheduled departure, remaining capacity ratio, freight cost, transit-time estimate, and a reliability parameter.
+
+Operation--machine edges encode eligibility and processing information. The required edge feature is
+\[
+p_{jrm}/T^{\mathrm{ref}},
+\]
+where \(T^{\mathrm{ref}}\) is a normalization constant and \(p_{jrm}\) is the currently estimated or nominal processing time used for dispatch-state encoding. A relative processing-time feature may be added when it is not redundant with the node features.
+
+Order--slot edges are the main interface through which order, capacity, time, and cost are coupled. Their core features include the capacity consumption ratio, cargo-ready slack based on \(\underline C_j(t)\), final delivery slack, fulfillment cost, and current-reservation indicator. These edges allow both policies to observe how production progress affects freight feasibility and how reservation commitments affect dispatching urgency.
+
+\subsection{High-Level Commitment Manager}
+
+The Manager produces a sequence of reservation operations during a high-level decision epoch. A complete high-level action is
+\begin{equation}
+A_q^H
+=
+[(j_1,a_1),\ldots,(j_L,a_L),\mathrm{STOP}],
+\label{eq:manager_action_sequence}
+\end{equation}
+where \(j_l\) is the selected order and \(a_l\) is a local reservation operation such as reserve, retain, cancel, change or upgrade, or postpone. The local symbol \(a_l\) is used only within the high-level decoding sequence and is distinct from the order release time \(a_j\). The sequence length satisfies \(L\leq H_R\), where \(H_R\) is the maximum number of orders adjusted by one Manager call.
+
+CO-HAC uses masked autoregressive decoding:
+\begin{equation}
+\pi_{\theta_H}(A_q^H\mid S_q^H)
+=
+\prod_{l=1}^{L}
+\pi_{\theta_H}^{J}
+(j_l\mid S_q^H,H_{l-1})
+\pi_{\theta_H}^{A}
+(a_l\mid j_l,S_q^H,H_{l-1}),
+\label{eq:manager_factorization}
+\end{equation}
+where \(H_{l-1}\) summarizes the partial sequence and the reservation-state updates already applied during the current Manager call. The decoder includes a \(\mathrm{STOP}\) decision so that the Manager can terminate without forcing unnecessary revisions.
+
+Action masks enforce capacity feasibility, open reservation windows for newly formed reservations, legal reservation-state transitions, and uniqueness of order processing within the current sequence. The masks prohibit repeated handling of the same order, cancelling a non-existent reservation, and forming a new reservation for a closed or capacity-insufficient slot. A deterministic min-cost flow solver or Sinkhorn layer is not used as the primary actor in the initial design; the actor itself represents the reservation policy, with feasibility enforced by masks.
+
+\subsection{Low-Level Production Dispatcher}
+
+The Dispatcher acts over feasible operation--machine compound actions:
+\begin{equation}
+a_t^L=(O_{j,r},m).
+\label{eq:dispatcher_action}
+\end{equation}
+At a low-level decision event, the feasible action set contains pairs for which the operation is ready, the machine is eligible, and the machine can currently accept processing. The policy is a masked categorical distribution over all feasible compound actions:
+\begin{equation}
+\pi_{\theta_L}
+\left(
+(O_{j,r},m)\mid S_t^L
+\right).
+\label{eq:dispatcher_policy}
+\end{equation}
+The low-level state \(S_t^L\) must encode the current reservation state, cargo-ready deadlines, missed-commitment costs, remaining freight options, and order production progress. These features allow the Dispatcher to account for freight commitments without turning production dispatching into another sequential reservation planner.
+
+\subsection{Option-Preserving Reward Shaping}
+
+To make freight-option preservation visible at production-event time scales, the initial design uses an analytical lower envelope of attainable shipment fulfillment cost, denoted
+\[
+\underline V_j^{\mathrm{ship}}(s_t).
+\]
+This quantity is computed from current reservation states, cargo-ready feasibility lower bounds, available or held freight options, revision costs, emergency freight costs, and tardiness implications under the deterministic information used by the lower-bound model. It is analytical and does not depend on a continuously changing neural predictor.
+
+The potential function is
+\begin{equation}
+\Phi(s_t)
+=
+-\sum_{j\in\mathcal{J}_t}
+\omega_j
+\underline V_j^{\mathrm{ship}}(s_t),
+\label{eq:potential}
+\end{equation}
+where \(\omega_j\geq0\) weights the importance of preserving order \(j\)'s freight options. For an event-driven transition with duration \(\Delta t\), the shaping reward is
+\begin{equation}
+F_t
+=
+\gamma^{\Delta t}
+\Phi(s_{t+1})
+-
+\Phi(s_t).
+\label{eq:potential_difference}
+\end{equation}
+The shaping term follows the standard potential-difference structure adapted to event-dependent transition durations. It should not be set to zero at ordinary events merely because no freight reservation action occurs; doing so would break the potential-difference structure. In implementation, incremental caches can update only the orders affected by dispatch decisions, capacity changes, deadline changes, or reservation revisions.
+
+\subsection{Risk-Sensitive Value Estimation}
+
+The initial algorithm is separated into a core version and a risk-extended version. CO-HAC-Core consists of the compact heterogeneous graph, masked autoregressive Manager, compound-action Dispatcher, analytical option-value shaping, and expected-value SMDP critic. It is the baseline algorithmic design and does not require completion-time quantile prediction.
+
+CO-HAC-Risk extends the core version with risk-sensitive value estimation. A possible auxiliary module predicts completion-time quantiles such as
+\[
+\widehat C_j^{0.1},\qquad
+\widehat C_j^{0.5},\qquad
+\widehat C_j^{0.9}.
+\]
+These predictions can support CVaR-aware or distributional Manager critics. They do not replace the deterministic lower bound \(\underline C_j(t)\), and they are not used to define the policy-invariant potential function in \cref{eq:potential_difference}. This separation keeps the core method interpretable while allowing later risk modules to be added without changing the hard feasibility definition.
+
+\subsection{Training Procedure}
+
+The planned training procedure has three stages. First, the Dispatcher is pretrained under rule-based freight commitment policies so that it learns production dispatching behavior in states with meaningful reservation signals. Second, the Dispatcher is fixed or updated slowly while the Manager learns reservation timing, revision, and cancellation behavior. Third, the two policies are alternately updated and jointly fine-tuned.
+
+Curriculum learning can vary production load, freight-capacity tightness, processing-time variability, machine disruption intensity, and transport-time uncertainty. The purpose of the curriculum is to expose the policies gradually to tighter coupling and stronger uncertainty; no specific hyperparameter values or empirical performance claims are specified in this draft.
+
+\subsection{Computational Complexity and Implementation Remarks}
+
+At a low-level event, the Dispatcher scores feasible operation--machine pairs, so its action-evaluation cost scales with the number of currently ready eligible pairs rather than the product of all operations and machines. At a high-level event, the Manager performs at most \(H_R\) autoregressive decoding steps. Each step updates action masks over candidate orders and legal reservation operations, with capacity and deadline checks computed from the current post-decision reservation state.
+
+The graph representation should be rebuilt or incrementally updated at event times. Order--slot edge features are the most important dynamic interface because they combine cargo-ready feasibility, capacity consumption, reservation status, and fulfillment cost. The first implementation should prioritize correct event handling and mask construction before adding more expressive neural components.
+
+\begin{algorithm}
+\caption{Event-driven decision process of CO-HAC}
+\label{alg:cohac}
+\begin{algorithmic}[1]
+\Require Manufacturing instance, freight slots \(\mathcal{S}\), policies \(\pi_{\theta_H}\) and \(\pi_{\theta_L}\), critics \(V_H\) and \(V_L\)
+\State Initialize calendar time \(t\gets0\), order set \(\mathcal{J}_t\), machine states, operation states, slot capacities, and reservation states \(y_{js}(t)\gets0\)
+\State Initialize high-level and low-level trajectory buffers \(\mathcal{D}_H\) and \(\mathcal{D}_L\)
+\While{not all realized orders have been delivered}
+  \State Set \(t^{-}\gets t\) and advance to the next system event time \(t\)
+  \State Update arrived orders, operation completions, machine availability, disruptions, freight-slot states, and reservation outcomes
+  \State Recompute affected completion lower bounds \(\underline C_j(t)\), option sets \(\mathcal{H}_j(t)\), masks, and cached potentials
+  \If{a high-level trigger is active}
+    \State Construct \(S_q^H\) and the candidate order set from currently relevant orders
+    \State Set partial sequence \(H_0\gets\emptyset\), \(A_q^H\gets[\ ]\), and local reservation state \(\bar y\gets y(t)\)
+    \For{\(l=1,\ldots,H_R\)}
+      \State Build an order mask excluding already processed orders and orders with no legal reservation operation
+      \State Select \(j_l\) or \(\mathrm{STOP}\) using the masked order decoder
+      \If{\(\mathrm{STOP}\) is selected}
+        \State Append \(\mathrm{STOP}\) to \(A_q^H\) and terminate the decoding loop
+        \State \textbf{break}
+      \EndIf
+      \State Build an action mask for reserve, retain, cancel, change or upgrade, and postpone for order \(j_l\)
+      \State Select reservation operation \(a_l\) using the masked action decoder
+      \State Apply the legal transition to \(\bar y\), update remaining slot capacities, and append \((j_l,a_l)\) to \(A_q^H\)
+      \State Update partial sequence summary \(H_l\)
+    \EndFor
+    \State Commit \(\bar y\) as the new reservation state \(y(t)\)
+  \EndIf
+  \If{at least one low-level production decision is feasible}
+    \State Construct \(S_t^L\) and feasible pair set \(\mathcal{A}_t^L=\{(O_{j,r},m)\}\)
+    \State Select \(a_t^L=(O_{j,r},m)\) from the masked categorical Dispatcher policy
+    \State Dispatch \(O_{j,r}\) to machine \(m\) and sample or reveal the processing-time realization according to the simulator state
+  \EndIf
+  \State Observe base reward \(r_t\) from production, reservation, revision, missed-commitment, freight, and tardiness costs
+  \State Compute \(\Delta t=t-t^{-}\) and shaping reward \(F_t=\gamma^{\Delta t}\Phi(s_{t+1})-\Phi(s_t)\)
+  \State Store the low-level transition with reward \(r_t+F_t\) in \(\mathcal{D}_L\)
+  \If{the next high-level state \(S_{q+1}^H\) is observed}
+    \State Aggregate \(R_q^H=\sum_{\tau=0}^{\Delta_q-1}\gamma^\tau r_{q,\tau}\)
+    \State Store the SMDP transition \((S_q^H,A_q^H,R_q^H,\Delta_q,S_{q+1}^H)\) in \(\mathcal{D}_H\)
+  \EndIf
+  \State Update the Dispatcher and Manager actors and critics on their respective training schedules
+\EndWhile
+\end{algorithmic}
+\end{algorithm}

@@ -1,0 +1,57 @@
+\documentclass[11pt]{article}
+
+\usepackage[margin=1in]{geometry}
+\usepackage{amsmath}
+\usepackage{amssymb}
+\usepackage{mathtools}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{multirow}
+\usepackage{array}
+\usepackage{algorithm}
+\usepackage{algpseudocode}
+\usepackage{graphicx}
+\usepackage{xcolor}
+\usepackage{enumitem}
+\usepackage{hyperref}
+\usepackage[nameinlink,noabbrev]{cleveref}
+
+\graphicspath{{figures/}}
+\setlist[itemize]{nosep,leftmargin=*}
+\setlist[enumerate]{nosep,leftmargin=*}
+\hypersetup{
+  colorlinks=true,
+  linkcolor=blue,
+  citecolor=blue,
+  urlcolor=blue
+}
+
+\newcommand{\E}{\mathbb{E}}
+\newcommand{\Prob}{\mathbb{P}}
+
+\title{Commitment-Aware Option-Preserving Hierarchical Reinforcement Learning for Dynamic Flexible Production and Time-Definite Freight Reservation}
+\author{Anonymous Authors}
+\date{}
+
+\begin{document}
+
+\maketitle
+
+\begin{abstract}
+This draft defines the Dynamic Flexible Job-Shop Scheduling with Time-Definite Freight Reservation problem and outlines an initial Commitment-Aware Option-Preserving Hierarchical Actor--Critic framework. The emphasis is on a precise stochastic-control description, consistent notation, and a method design that separates low-frequency freight commitments from high-frequency production dispatching. No empirical claims are made in this version.
+\end{abstract}
+
+\input{tables/notation_table}
+\input{sections/01_introduction_placeholder}
+\input{sections/02_related_work_placeholder}
+\input{sections/03_problem_description}
+\input{sections/04_cohac_methodology}
+\input{sections/05_experiments_placeholder}
+
+% The bibliography file is intentionally empty in this draft. The nocite command
+% keeps BibTeX runs well-defined without introducing fabricated references.
+\nocite{*}
+\bibliographystyle{plain}
+\bibliography{references}
+
+\end{document}
