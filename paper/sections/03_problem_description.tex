@@ -1,0 +1,164 @@
+\section{Problem Description}
+\label{sec:problem_description}
+
+We consider a dynamic make-to-order production system coupled with a time-definite freight service system. Orders arrive over time, production processing times and resource availability are uncertain, and freight slots must often be reserved before the true production completion time is known. The resulting problem is a stochastic control problem with online information, persistent freight commitments, and event-driven production decisions. This section defines the decision process and the objective; it is not intended to be a complete mixed-integer linear programming formulation.
+
+\subsection{Manufacturing and Freight Service Systems}
+
+Let \(t\) denote calendar time, and let \(\mathcal{J}_t\) be the set of orders that have arrived but have not yet been delivered at time \(t\). Each order \(j\) is characterized by a release time \(a_j\), a delivery due date \(d_j\), a freight volume or capacity requirement \(v_j\), and a unit tardiness cost \(w_j\). The ordered operation set of order \(j\) is
+\[
+\mathcal{O}_j=\{O_{j,1},\ldots,O_{j,n_j}\}.
+\]
+Operation \(O_{j,r}\) can be processed by one of the eligible machines in \(\mathcal{M}_{j,r}\subseteq\mathcal{M}\). If operation \(O_{j,r}\) is assigned to machine \(m\in\mathcal{M}_{j,r}\), its processing time is the random variable \(\widetilde p_{jrm}\). Processing is non-preemptive, and the operations of an order must satisfy the strict precedence relation
+\[
+C_{j,r-1}\leq S_{j,r}, \qquad r=2,\ldots,n_j,
+\]
+where \(S_{j,r}\) and \(C_{j,r}\) are the start and completion times of operation \(O_{j,r}\). Each machine can process at most one operation at any time. Machines may be affected by random disruptions, repairs, or availability perturbations. Online decisions are non-anticipative: a policy may use only the information contained in the current information set \(\mathcal{I}_t\), which includes the history observed up to time \(t\), current order and machine states, realized disruptions, and currently known freight-slot states.
+
+The freight service system consists of a finite or rolling set of time-definite freight slots \(\mathcal{S}\). Each slot \(s\in\mathcal{S}\) is described by
+\[
+\left\langle
+b_s,\ell_s,e_s,Q_s,\widetilde{\tau}_s,
+c_s^{\mathrm{res}},c_s^{\mathrm{exec}}
+\right\rangle,
+\]
+where \(b_s\) is the reservation deadline, \(\ell_s\) is the cargo-ready deadline, \(e_s\) is the scheduled departure time, \(Q_s\) is the freight capacity, \(\widetilde{\tau}_s\) is the random transit time, \(c_s^{\mathrm{res}}\) is the reservation cost, and \(c_s^{\mathrm{exec}}\) is the execution cost if the slot is used for shipment. The service calendar satisfies
+\begin{equation}
+b_s \leq \ell_s \leq e_s, \qquad \forall s\in\mathcal{S}.
+\label{eq:slot_time_order}
+\end{equation}
+In addition, \(c_s^{\mathrm{can}}\) denotes the cost of cancelling an existing reservation for slot \(s\), and \(c_{ss'}^{\mathrm{chg}}\) denotes the cost of changing a reservation from slot \(s\) to slot \(s'\). The scheduled departure time \(e_s\) is a contractual service time and should not be interpreted as an expected departure time.
+
+\subsection{Two-Timescale Decision Process}
+
+The system evolves through two interacting decision layers. High-level freight commitment decisions occur at selected calendar times, while low-level production dispatching decisions occur at production events such as machine releases, operation completions, new-order arrivals, or newly ready operations. The two layers share the same physical system state but operate on different time scales.
+
+\subsubsection{High-Level Freight Commitment Decisions}
+
+Let \(q=0,1,\ldots\) index high-level decision epochs, and let \(\theta_q\) be the corresponding calendar time. The binary variable
+\[
+y_{js}^{q}\in\{0,1\}
+\]
+indicates whether order \(j\) holds an effective reservation for freight slot \(s\) after the \(q\)th high-level decision has been completed. It is a post-decision reservation state, not merely an indicator that a new reservation was created at epoch \(q\). At a generic calendar time \(t\), \(y_{js}(t)\) denotes the current reservation state implied by the most recent high-level decision and subsequent realized revisions.
+
+For each order, at most one freight slot can be held after a high-level decision:
+\begin{equation}
+\sum_{s\in\mathcal{S}} y_{js}^{q}\leq 1,
+\qquad \forall j\in\mathcal{J}_{\theta_q}.
+\label{eq:single_reservation}
+\end{equation}
+For each freight slot, the total reserved volume cannot exceed the slot capacity:
+\begin{equation}
+\sum_{j\in\mathcal{J}_{\theta_q}} v_j y_{js}^{q}\leq Q_s,
+\qquad \forall s\in\mathcal{S}.
+\label{eq:reservation_capacity}
+\end{equation}
+New reservations for slot \(s\) can be formed only while the reservation window is open:
+\begin{equation}
+\theta_q \leq b_s.
+\label{eq:reservation_deadline}
+\end{equation}
+However, an existing reservation does not disappear merely because calendar time passes \(b_s\). If \(y_{js}^{q-1}=1\), the reservation can remain valid after \(b_s\), subject to later cancellation, revision, or failure to meet the cargo-ready deadline. Thus, the high-level transition model must distinguish the post-decision reservation state from the action that modifies it.
+
+The high-level action set contains the following reservation operations: reserve a currently available slot, retain an existing reservation, cancel an existing reservation, change or upgrade an existing reservation to another slot, postpone commitment, and \(\mathrm{STOP}\), which terminates the current high-level adjustment sequence. Reservation creation, cancellation, and change actions must satisfy state-transition conditions. For example, a cancellation action is legal only if an effective reservation already exists, and a change to a new slot is legal only if the target slot has sufficient remaining capacity and can legally accept the new reservation at \(\theta_q\).
+
+\subsubsection{Low-Level Production Execution}
+
+Low-level decisions are triggered by production events. A feasible low-level action is a compound dispatching action
+\[
+a_t^L=(O_{j,r},m),
+\]
+where \(O_{j,r}\) is ready for processing, \(m\in\mathcal{M}_{j,r}\), and machine \(m\) can currently accept the operation. Readiness requires that all predecessor operations of \(O_{j,r}\) have completed and that the order has arrived. If no feasible compound action exists, time advances to the next system event.
+
+Because the operation sequence of each order is fixed, the production completion time of order \(j\) is
+\begin{equation}
+C_j=C_{j,n_j}.
+\label{eq:order_completion}
+\end{equation}
+If order \(j\) uses freight slot \(s\), the cargo must be ready by the slot's cargo-ready deadline:
+\begin{equation}
+C_j\leq \ell_s.
+\label{eq:cargo_ready_feasibility}
+\end{equation}
+After a successful shipment on slot \(s\), the delivery time is
+\begin{equation}
+D_j=e_s+\widetilde{\tau}_s,
+\label{eq:delivery_time}
+\end{equation}
+and the tardiness is
+\begin{equation}
+T_j=\max\{0,D_j-d_j\}.
+\label{eq:tardiness}
+\end{equation}
+If an order misses the cargo-ready deadline of a held reservation, the system incurs a missed-commitment cost. The order must then be revised to a later feasible slot or shipped by a high-cost emergency freight service. The emergency service is part of the state-transition model to guarantee that the environment retains at least one feasible continuation even under severe production disruptions.
+
+\subsection{Hard Option Extinction and Soft Option-Value Degradation}
+
+At time \(t\), let \(\underline C_j(t)\) be a deterministic lower bound on the completion time of order \(j\) computed from the current physical state. The bound may use realized operation completions, current machine availability, precedence constraints, and optimistic remaining processing requirements. It is a technical lower bound, not a learned prediction of the actual completion time.
+
+The hard feasible freight-option set of order \(j\) is defined as
+\begin{equation}
+\mathcal{H}_j(t)
+=
+\left\{
+s\in\mathcal{S}:
+\underline C_j(t)\leq\ell_s,\ 
+\left[t\leq b_s\ \lor\ y_{js}(t)=1\right]
+\right\}.
+\label{eq:hard_option_set}
+\end{equation}
+The first condition states that the cargo-ready deadline is still technically attainable under the current lower bound. The second condition states that a slot can be considered a hard option if its reservation window is still open or the order already holds an effective reservation for that slot. Consequently, a slot whose reservation deadline has passed may remain a valid option for the order that already reserved it. A hard option becomes extinct when its cargo-ready deadline is no longer technically attainable. Dynamic residual freight capacity is not included in \(\mathcal{H}_j(t)\), because capacity may later be released by cancellation or revision of other orders.
+
+The set \(\mathcal{H}_j(t)\) should not be described as unconditionally monotone. Irreversible hard extinction can be discussed only under additional assumptions: \(\underline C_j(t)\) is nondecreasing, closed reservation windows do not reopen, and freight-slot times are not exogenously modified. Without these assumptions, changes in system information or service calendars can alter the apparent option set.
+
+The soft value of an option depends on the conditional probability
+\begin{equation}
+\Prob(C_j\leq\ell_s\mid\mathcal{I}_t),
+\label{eq:soft_option_probability}
+\end{equation}
+which measures the likelihood that order \(j\) will satisfy the cargo-ready deadline of slot \(s\) given the information currently available. This probability can decrease as congestion grows or disruptions occur, but it can also increase after machine recovery, faster-than-expected operation completion, or capacity release. The appropriate concept is therefore soft option-value degradation or recovery, rather than a strictly irreversible erosion process.
+
+\subsection{Optimization Objective}
+
+Let \(\pi\) denote an online policy that selects high-level freight commitments and low-level production dispatches based on the available information. The realized total cost under policy \(\pi\) is
+\begin{equation}
+\Psi^\pi
+=
+C^{\mathrm{res}}
++
+C^{\mathrm{exec}}
++
+C^{\mathrm{rev}}
++
+C^{\mathrm{miss}}
++
+C^{\mathrm{late}}
++
+C^{\mathrm{prod}}.
+\label{eq:total_cost}
+\end{equation}
+Here, \(C^{\mathrm{res}}\) is the reservation cost for formed freight reservations, \(C^{\mathrm{exec}}\) is the execution cost for used freight services, \(C^{\mathrm{rev}}\) includes cancellation and reservation-revision costs, \(C^{\mathrm{miss}}\) is the penalty associated with missed cargo-ready commitments, \(C^{\mathrm{late}}\) is the delivery tardiness cost, and \(C^{\mathrm{prod}}\) includes production-related costs such as processing, waiting, or disruption-dependent costs when these terms are modeled. The tardiness component is
+\begin{equation}
+C^{\mathrm{late}}
+=
+\sum_{j\in\mathcal{J}} w_jT_j,
+\label{eq:late_cost}
+\end{equation}
+where \(\mathcal{J}\) denotes the set of all orders realized in an episode.
+
+The risk-aware objective is
+\begin{equation}
+\min_{\pi}
+\quad
+\E_{\pi}\!\left[\Psi^\pi\right]
++
+\lambda
+\operatorname{CVaR}_{\alpha}
+\left(
+C^{\mathrm{miss}}+C^{\mathrm{late}}
+\right).
+\label{eq:risk_objective}
+\end{equation}
+The parameter \(\lambda\geq0\) controls risk aversion, and \(\alpha\) is the confidence level for tail-risk evaluation. When \(\lambda=0\), the objective reduces to expected cost minimization. The CVaR term focuses the risk measure on missed commitments and delivery tardiness because these outcomes represent the most direct service-level failures in the coupled production-freight system.
+
+Feasible policies must satisfy operation precedence, machine eligibility, machine non-overlap, non-preemption, reservation capacity, reservation-state transition rules, cargo-ready feasibility for executed reservations, and non-anticipativity. These feasibility requirements define the admissible policy class for the stochastic control problem.
